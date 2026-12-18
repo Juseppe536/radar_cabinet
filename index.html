@@ -91,9 +91,13 @@
 const tg = window.Telegram && Telegram.WebApp;
 if (tg) { tg.ready(); tg.expand(); }
 
-// данные приходят от бота в адресе: #d=<base64 JSON>
+// данные приходят от бота в адресе: ?d=<base64 JSON>
 let s = {};
-try { s = JSON.parse(decodeURIComponent(escape(atob(location.hash.split("d=")[1] || "")))); } catch (e) {}
+try {
+  let raw = new URLSearchParams(location.search).get("d") || location.hash.split("d=")[1] || "";
+  raw = raw.replace(/-/g, "+").replace(/_/g, "/"); while (raw.length % 4) raw += "=";
+  s = JSON.parse(decodeURIComponent(escape(atob(raw))));
+} catch (e) {}
 const D = { budgets: [0, 500, 1000, 1500, 3000],
   dirs: { reels: "Рилсы и Shorts", long: "Длинные видео", ads: "Реклама и промо", motion: "Моушн-дизайн", podcast: "Подкасты", other: "Другое" } };
 s = Object.assign({ admin: false, view: "pro", pro: false, until: "", about: "", portfolio: "", caption: "", gender: "n",
