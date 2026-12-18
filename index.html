@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>Кабинет</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  :root { --bg: var(--tg-theme-bg-color, #0F172A); --text: var(--tg-theme-text-color, #e5e7eb);
+          --hint: var(--tg-theme-hint-color, #94a3b8); --card: var(--tg-theme-secondary-bg-color, #1e293b);
+          --accent: #407DFF; --accent-text: #ffffff; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 16px 16px 90px; background: var(--bg); color: var(--text);
+         font: 15px/1.4 -apple-system, system-ui, "Segoe UI", Roboto, sans-serif; }
+  h2 { font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--hint); margin: 22px 4px 8px; }
+  .card { background: var(--card); border-radius: 12px; padding: 12px; }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 0; }
+  .row + .row { border-top: 1px solid rgba(148,163,184,.15); }
+  label.f { display: block; font-size: 13px; color: var(--hint); margin: 10px 0 4px; }
+  label.f:first-child { margin-top: 0; }
+  textarea, input[type=text], input[type=url] { width: 100%; padding: 10px; border-radius: 8px; border: 1px solid rgba(148,163,184,.3);
+         background: var(--bg); color: var(--text); font: inherit; }
+  textarea { min-height: 90px; resize: vertical; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { padding: 7px 12px; border-radius: 999px; border: 1px solid rgba(148,163,184,.35); background: transparent;
+          color: var(--text); font: inherit; font-size: 14px; cursor: pointer; }
+  .chip.on { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+  .locked { position: relative; }
+  .locked .card { opacity: .45; pointer-events: none; }
+  .lock { display: none; font-size: 13px; color: var(--hint); margin: 0 4px 8px; }
+  .locked .lock { display: block; }
+  .switch { width: 46px; height: 28px; border-radius: 14px; background: rgba(148,163,184,.35); position: relative; flex: none;
+            border: 0; cursor: pointer; }
+  .switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%;
+                   background: #fff; transition: left .15s; }
+  .switch.on { background: var(--accent); }
+  .switch.on::after { left: 21px; }
+  .admin { border: 1px dashed var(--hint); }
+  .note { font-size: 13px; color: var(--hint); margin: 6px 4px 0; }
+  #save { position: fixed; left: 16px; right: 16px; bottom: 16px; padding: 14px; border: 0; border-radius: 12px;
+          background: var(--accent); color: var(--accent-text); font: inherit; font-weight: 600; cursor: pointer; }
+</style>
+</head>
+<body>
+
+<div id="adminBox" hidden>
+  <h2>Админ</h2>
+  <div class="card admin">
+    <div class="row"><span>Смотреть как</span>
+      <div class="chips" id="view"><button class="chip" data-v="free">Бесплатно</button><button class="chip" data-v="pro">Pro</button></div>
+    </div>
+  </div>
+</div>
+
+<h2>Тариф</h2>
+<div class="card"><div class="row"><span id="tierText"></span></div></div>
+
+<h2>Профиль для откликов</h2>
+<div class="card">
+  <label class="f" for="about">О себе: опыт, программы, специализация</label>
+  <textarea id="about" maxlength="600" placeholder="Например: 5 лет монтирую рилсы для экспертов, Premiere Pro и After Effects, умею в цвет"></textarea>
+  <label class="f" for="portfolio">Ссылка на портфолио</label>
+  <input id="portfolio" type="url" placeholder="https://...">
+  <label class="f" for="caption">Текст ссылки в отклике (если пусто: «Мои работы»)</label>
+  <input id="caption" type="text" maxlength="40" placeholder="Мои работы">
+  <p class="note" style="margin:6px 0 0">В конце отклика будет: <u id="capPreview">Мои работы</u></p>
+  <label class="f">От какого лица писать</label>
+  <div class="chips" id="gender">
+    <button class="chip" data-v="m">Мужской</button><button class="chip" data-v="f">Женский</button><button class="chip" data-v="n">Нейтрально</button>
+  </div>
+</div>
+<p class="note">Без профиля отклики пишутся как раньше</p>
+
+<div id="filters">
+  <h2>Фильтры вакансий</h2>
+  <p class="lock">🔒 Доступно в Pro</p>
+  <div class="card">
+    <label class="f">Минимальная цена</label>
+    <div class="chips" id="budget"></div>
+    <div class="row" style="margin-top:8px"><span>Заказы без цены</span><button class="switch" id="noprice"></button></div>
+    <label class="f">Направления</label>
+    <div class="chips" id="dirs"></div>
+    <label class="f">Вакансии с AI</label>
+    <div class="chips" id="ai"><button class="chip" data-v="all">Все</button><button class="chip" data-v="no">Без AI</button><button class="chip" data-v="only">Только AI</button></div>
+  </div>
+</div>
+
+<button id="save">Сохранить</button>
+
+<script>
+const tg = window.Telegram && Telegram.WebApp;
+if (tg) { tg.ready(); tg.expand(); }
+
+// данные приходят от бота в адресе: #d=<base64 JSON>
+let s = {};
+try { s = JSON.parse(decodeURIComponent(escape(atob(location.hash.split("d=")[1] || "")))); } catch (e) {}
+const D = { budgets: [0, 500, 1000, 1500, 3000],
+  dirs: { reels: "Рилсы и Shorts", long: "Длинные видео", ads: "Реклама и промо", motion: "Моушн-дизайн", podcast: "Подкасты", other: "Другое" } };
+s = Object.assign({ admin: false, view: "pro", pro: false, until: "", about: "", portfolio: "", caption: "", gender: "n",
+                    budget: 0, noprice: 1, dirs: [], ai: "all" }, s);
+
+const $ = id => document.getElementById(id);
+function single(boxId, key) {
+  const box = $(boxId);
+  const paint = () => box.querySelectorAll(".chip").forEach(b => b.classList.toggle("on", String(s[key]) === b.dataset.v));
+  box.addEventListener("click", e => { const b = e.target.closest(".chip"); if (!b) return;
+    s[key] = isNaN(+b.dataset.v) || b.dataset.v === "" ? b.dataset.v : +b.dataset.v; paint(); refresh(); });
+  paint();
+}
+$("budget").innerHTML = D.budgets.map(b => `<button class="chip" data-v="${b}">${b ? b + "+ ₽" : "Любая"}</button>`).join("");
+$("dirs").innerHTML = `<button class="chip" data-v="all">Все</button>` +
+  Object.entries(D.dirs).map(([k, v]) => `<button class="chip" data-v="${k}">${v}</button>`).join("");
+
+function paintDirs() {
+  $("dirs").querySelectorAll(".chip").forEach(b =>
+    b.classList.toggle("on", b.dataset.v === "all" ? !s.dirs.length : s.dirs.includes(b.dataset.v)));
+}
+$("dirs").addEventListener("click", e => { const b = e.target.closest(".chip"); if (!b) return;
+  const k = b.dataset.v;
+  s.dirs = k === "all" ? [] : (s.dirs.includes(k) ? s.dirs.filter(x => x !== k) : s.dirs.concat(k));
+  paintDirs(); });
+$("noprice").addEventListener("click", () => { s.noprice = s.noprice ? 0 : 1; $("noprice").classList.toggle("on", !!s.noprice); });
+
+function isPro() { return s.admin ? s.view === "pro" : s.pro; }
+function refresh() {
+  $("filters").classList.toggle("locked", !isPro());
+  $("tierText").textContent = isPro() ? ("⭐ Pro" + (s.until && !s.admin ? " до " + s.until : "")) : "Бесплатный";
+}
+
+$("adminBox").hidden = !s.admin;
+["about", "portfolio", "caption"].forEach(k => $(k).value = s[k] || "");
+$("noprice").classList.toggle("on", !!s.noprice);
+single("view", "view"); single("gender", "gender"); single("budget", "budget"); single("ai", "ai");
+paintDirs(); refresh();
+const cap = () => $("capPreview").textContent = $("caption").value.trim() || "Мои работы";
+$("caption").addEventListener("input", cap); cap();
+
+$("save").addEventListener("click", () => {
+  const url = $("portfolio").value.trim();
+  if (url && !/^https?:\/\/\S+\.\S+/.test(url)) { (tg ? tg.showAlert : alert)("Ссылка должна начинаться с https://"); return; }
+  const out = { v: 1, view: s.view, about: $("about").value.trim(), portfolio: url,
+                caption: $("caption").value.trim(), gender: s.gender };
+  if (isPro()) Object.assign(out, { budget: s.budget, noprice: s.noprice, dirs: s.dirs, ai: s.ai });
+  const data = JSON.stringify(out);
+  if (tg && tg.sendData) tg.sendData(data); else alert(data);   // sendData закрывает окно и отправляет данные боту
+});
+</script>
+</body>
+</html>
