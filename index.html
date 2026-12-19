@@ -16,7 +16,7 @@
   .card { background: var(--card); border-radius: 12px; padding: 12px; }
   .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 0; }
   .row + .row { border-top: 1px solid rgba(148,163,184,.15); }
-  label.f { display: block; font-size: 13px; color: var(--hint); margin: 10px 0 4px; }
+  label.f { display: block; font-size: 13px; color: var(--hint); margin: 14px 0 6px; }
   label.f:first-child { margin-top: 0; }
   textarea, input[type=text], input[type=url] { width: 100%; padding: 10px; border-radius: 8px; border: 1px solid rgba(148,163,184,.3);
          background: var(--bg); color: var(--text); font: inherit; }
@@ -25,7 +25,6 @@
   .chip { padding: 7px 12px; border-radius: 999px; border: 1px solid rgba(148,163,184,.35); background: transparent;
           color: var(--text); font: inherit; font-size: 14px; cursor: pointer; }
   .chip.on { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
-  .locked { position: relative; }
   .locked .card { opacity: .45; pointer-events: none; }
   .lock { display: none; font-size: 13px; color: var(--hint); margin: 0 4px 8px; }
   .locked .lock { display: block; }
@@ -55,6 +54,10 @@
 <h2>Тариф</h2>
 <div class="card"><div class="row"><span id="tierText"></span></div></div>
 
+<h2>Категория</h2>
+<div class="card"><div class="chips" id="cat"></div></div>
+<p class="note">Можно выбрать одну категорию, так заказы приходят точнее<br>Скоро: дизайн, SMM и другие категории</p>
+
 <h2>Профиль для откликов</h2>
 <div class="card">
   <label class="f" for="about">О себе: опыт, программы, специализация</label>
@@ -78,6 +81,8 @@
     <label class="f">Минимальная цена</label>
     <div class="chips" id="budget"></div>
     <div class="row" style="margin-top:8px"><span>Заказы без цены</span><button class="switch" id="noprice"></button></div>
+    <label class="f">Источники</label>
+    <div class="chips" id="sources"></div>
     <label class="f">Направления</label>
     <div class="chips" id="dirs"></div>
     <label class="f">Вакансии с AI</label>
@@ -90,6 +95,7 @@
 <script>
 const tg = window.Telegram && Telegram.WebApp;
 if (tg) { tg.ready(); tg.expand(); }
+const say = t => (tg && tg.showAlert) ? tg.showAlert(t) : alert(t);
 
 // данные приходят от бота в адресе: ?d=<base64 JSON>
 let s = {};
@@ -98,23 +104,37 @@ try {
   raw = raw.replace(/-/g, "+").replace(/_/g, "/"); while (raw.length % 4) raw += "=";
   s = JSON.parse(decodeURIComponent(escape(atob(raw))));
 } catch (e) {}
-const D = { budgets: [0, 500, 1000, 1500, 3000],
-  dirs: { reels: "Рилсы и Shorts", long: "Длинные видео", ads: "Реклама и промо", motion: "Моушн-дизайн", podcast: "Подкасты", other: "Другое" } };
+const BUDGETS = [0, 500, 1000, 1500, 3000];
+// запасные списки на случай старой версии бота; обычно списки присылает бот
+const FALLBACK_DIRS = { video: [["reels", "Рилсы и Shorts"], ["long", "Длинные видео"], ["ads", "Реклама и промо"],
+                                ["motion", "Моушн-дизайн"], ["podcast", "Подкасты"], ["other", "Другое"]] };
 s = Object.assign({ admin: false, view: "pro", pro: false, until: "", about: "", portfolio: "", caption: "", gender: "n",
-                    budget: 0, noprice: 1, dirs: [], ai: "all" }, s);
+                    budget: 0, noprice: 1, dirs: [], ai: "all",
+                    cats: [["video", "🎬 Монтаж видео"]], cat: "video", dirs_all: FALLBACK_DIRS,
+                    sources: [["tg", "Telegram-каналы"]], src_off: [] }, s);
 
 const $ = id => document.getElementById(id);
-function single(boxId, key) {
+const chip = (v, t) => `<button class="chip" data-v="${v}">${t}</button>`;
+
+function single(boxId, key, onChange) {
   const box = $(boxId);
   const paint = () => box.querySelectorAll(".chip").forEach(b => b.classList.toggle("on", String(s[key]) === b.dataset.v));
   box.addEventListener("click", e => { const b = e.target.closest(".chip"); if (!b) return;
-    s[key] = isNaN(+b.dataset.v) || b.dataset.v === "" ? b.dataset.v : +b.dataset.v; paint(); refresh(); });
+    const v = isNaN(+b.dataset.v) || b.dataset.v === "" ? b.dataset.v : +b.dataset.v;
+    const changed = s[key] !== v; s[key] = v; paint(); if (onChange && changed) onChange(); refresh(); });
   paint();
 }
-$("budget").innerHTML = D.budgets.map(b => `<button class="chip" data-v="${b}">${b ? b + "+ ₽" : "Любая"}</button>`).join("");
-$("dirs").innerHTML = `<button class="chip" data-v="all">Все</button>` +
-  Object.entries(D.dirs).map(([k, v]) => `<button class="chip" data-v="${k}">${v}</button>`).join("");
 
+// категория: одна; при смене меняется список направлений
+$("cat").innerHTML = s.cats.map(([k, v]) => chip(k, v)).join("");
+
+// направления зависят от категории
+function renderDirs() {
+  const list = s.dirs_all[s.cat] || [];
+  $("dirs").innerHTML = list.length ? chip("all", "Все") + list.map(([k, v]) => chip(k, v)).join("")
+                                    : `<span class="note" style="margin:0">Для этой категории направлений пока нет</span>`;
+  paintDirs();
+}
 function paintDirs() {
   $("dirs").querySelectorAll(".chip").forEach(b =>
     b.classList.toggle("on", b.dataset.v === "all" ? !s.dirs.length : s.dirs.includes(b.dataset.v)));
@@ -123,6 +143,22 @@ $("dirs").addEventListener("click", e => { const b = e.target.closest(".chip"); 
   const k = b.dataset.v;
   s.dirs = k === "all" ? [] : (s.dirs.includes(k) ? s.dirs.filter(x => x !== k) : s.dirs.concat(k));
   paintDirs(); });
+
+// источники: включенные подсвечены; выключить все нельзя
+$("sources").innerHTML = s.sources.map(([k, v]) => chip(k, v)).join("");
+function paintSources() {
+  $("sources").querySelectorAll(".chip").forEach(b => b.classList.toggle("on", !s.src_off.includes(b.dataset.v)));
+}
+$("sources").addEventListener("click", e => { const b = e.target.closest(".chip"); if (!b) return;
+  const k = b.dataset.v;
+  if (s.src_off.includes(k)) { s.src_off = s.src_off.filter(x => x !== k); }
+  else {
+    if (s.sources.length - s.src_off.length <= 1) { say("Хотя бы один источник должен остаться включенным"); return; }
+    s.src_off = s.src_off.concat(k);
+  }
+  paintSources(); });
+
+$("budget").innerHTML = BUDGETS.map(b => chip(b, b ? b + "+ ₽" : "Любая")).join("");
 $("noprice").addEventListener("click", () => { s.noprice = s.noprice ? 0 : 1; $("noprice").classList.toggle("on", !!s.noprice); });
 
 function isPro() { return s.admin ? s.view === "pro" : s.pro; }
@@ -135,16 +171,17 @@ $("adminBox").hidden = !s.admin;
 ["about", "portfolio", "caption"].forEach(k => $(k).value = s[k] || "");
 $("noprice").classList.toggle("on", !!s.noprice);
 single("view", "view"); single("gender", "gender"); single("budget", "budget"); single("ai", "ai");
-paintDirs(); refresh();
+single("cat", "cat", () => { s.dirs = []; renderDirs(); });
+renderDirs(); paintSources(); refresh();
 const cap = () => $("capPreview").textContent = $("caption").value.trim() || "Мои работы";
 $("caption").addEventListener("input", cap); cap();
 
 $("save").addEventListener("click", () => {
   const url = $("portfolio").value.trim();
-  if (url && !/^https?:\/\/\S+\.\S+/.test(url)) { (tg ? tg.showAlert : alert)("Ссылка должна начинаться с https://"); return; }
-  const out = { v: 1, view: s.view, about: $("about").value.trim(), portfolio: url,
+  if (url && !/^https?:\/\/\S+\.\S+/.test(url)) { say("Ссылка должна начинаться с https://"); return; }
+  const out = { v: 2, view: s.view, cat: s.cat, about: $("about").value.trim(), portfolio: url,
                 caption: $("caption").value.trim(), gender: s.gender };
-  if (isPro()) Object.assign(out, { budget: s.budget, noprice: s.noprice, dirs: s.dirs, ai: s.ai });
+  if (isPro()) Object.assign(out, { budget: s.budget, noprice: s.noprice, dirs: s.dirs, ai: s.ai, src_off: s.src_off });
   const data = JSON.stringify(out);
   if (tg && tg.sendData) tg.sendData(data); else alert(data);   // sendData закрывает окно и отправляет данные боту
 });
