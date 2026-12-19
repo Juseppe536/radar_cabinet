@@ -25,7 +25,8 @@
   .chip { padding: 7px 12px; border-radius: 999px; border: 1px solid rgba(148,163,184,.35); background: transparent;
           color: var(--text); font: inherit; font-size: 14px; cursor: pointer; }
   .chip.on { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
-  .locked .card { opacity: .45; pointer-events: none; }
+  .lockable.locked { cursor: pointer; }
+  .lockable.locked .card { opacity: .45; pointer-events: none; }
   .lock { display: none; font-size: 13px; color: var(--hint); margin: 0 4px 8px; }
   .locked .lock { display: block; }
   .switch { width: 46px; height: 28px; border-radius: 14px; background: rgba(148,163,184,.35); position: relative; flex: none;
@@ -58,25 +59,30 @@
 <div class="card"><div class="chips" id="cat"></div></div>
 <p class="note">Можно выбрать одну категорию, так заказы приходят точнее<br>Скоро: дизайн, SMM и другие категории</p>
 
-<h2>Профиль для откликов</h2>
+<h2>От какого лица писать отклики</h2>
 <div class="card">
-  <label class="f" for="about">О себе: опыт, программы, специализация</label>
-  <textarea id="about" maxlength="600" placeholder="Например: 5 лет монтирую рилсы для экспертов, Premiere Pro и After Effects, умею в цвет"></textarea>
-  <label class="f" for="portfolio">Ссылка на портфолио</label>
-  <input id="portfolio" type="url" placeholder="https://...">
-  <label class="f" for="caption">Текст ссылки в отклике (если пусто: «Мои работы»)</label>
-  <input id="caption" type="text" maxlength="40" placeholder="Мои работы">
-  <p class="note" style="margin:6px 0 0">В конце отклика будет: <u id="capPreview">Мои работы</u></p>
-  <label class="f">От какого лица писать</label>
   <div class="chips" id="gender">
     <button class="chip" data-v="m">Мужской</button><button class="chip" data-v="f">Женский</button><button class="chip" data-v="n">Нейтрально</button>
   </div>
 </div>
-<p class="note">Без профиля отклики пишутся как раньше</p>
 
-<div id="filters">
+<div id="profile" class="lockable" data-lock="profile">
+  <h2>Персональные отклики</h2>
+  <p class="lock">🔒 Доступно в Pro, нажми, чтобы узнать больше</p>
+  <div class="card">
+    <label class="f" for="about">О себе: опыт, программы, специализация</label>
+    <textarea id="about" maxlength="600" placeholder="Например: 5 лет монтирую рилсы для экспертов, Premiere Pro и After Effects, умею в цвет"></textarea>
+    <label class="f" for="portfolio">Ссылка на портфолио</label>
+    <input id="portfolio" type="url" placeholder="https://...">
+    <label class="f" for="caption">Текст ссылки в отклике (если пусто: «Мои работы»)</label>
+    <input id="caption" type="text" maxlength="40" placeholder="Мои работы">
+    <p class="note" style="margin:6px 0 0">В конце отклика будет: <u id="capPreview">Мои работы</u></p>
+  </div>
+</div>
+
+<div id="filters" class="lockable" data-lock="filters">
   <h2>Фильтры вакансий</h2>
-  <p class="lock">🔒 Доступно в Pro</p>
+  <p class="lock">🔒 Доступно в Pro, нажми, чтобы узнать больше</p>
   <div class="card">
     <label class="f">Минимальная цена</label>
     <div class="chips" id="budget"></div>
@@ -108,10 +114,28 @@ const BUDGETS = [0, 500, 1000, 1500, 3000];
 // запасные списки на случай старой версии бота; обычно списки присылает бот
 const FALLBACK_DIRS = { video: [["reels", "Рилсы и Shorts"], ["long", "Длинные видео"], ["ads", "Реклама и промо"],
                                 ["motion", "Моушн-дизайн"], ["podcast", "Подкасты"], ["other", "Другое"]] };
-s = Object.assign({ admin: false, view: "pro", pro: false, until: "", about: "", portfolio: "", caption: "", gender: "n",
+s = Object.assign({ admin: false, view: "pro", pro: false, limited: null, until: "", pro_url: "",
+                    about: "", portfolio: "", caption: "", gender: "n",
                     budget: 0, noprice: 1, dirs: [], ai: "all",
                     cats: [["video", "🎬 Монтаж видео"]], cat: "video", dirs_all: FALLBACK_DIRS,
                     sources: [["tg", "Telegram-каналы"]], src_off: [] }, s);
+
+// тексты окна «Доступно в Pro» для каждого запертого блока
+const PRO_INFO = {
+  profile: ["🔒 Персональные отклики в Pro",
+            "Бот подставит в отклик твой опыт и ссылку на портфолио. Такие отклики выделяются среди шаблонных"],
+  filters: ["🔒 Фильтры в Pro",
+            "Настрой цену, источники, направления и AI-вакансии: будут приходить только подходящие тебе заказы"]
+};
+function showPro(kind) {
+  const [title, message] = PRO_INFO[kind];
+  if (!(tg && tg.showPopup)) { alert(title + "\n\n" + message); return; }
+  const buttons = s.pro_url ? [{ id: "buy", type: "default", text: "Подключить Pro" }, { type: "cancel" }] : [{ type: "ok" }];
+  tg.showPopup({ title, message, buttons }, id => { if (id === "buy") tg.openLink(s.pro_url); });
+}
+document.querySelectorAll(".lockable").forEach(el => el.addEventListener("click", () => {
+  if (el.classList.contains("locked")) showPro(el.dataset.lock);
+}));
 
 const $ = id => document.getElementById(id);
 const chip = (v, t) => `<button class="chip" data-v="${v}">${t}</button>`;
@@ -162,8 +186,13 @@ $("budget").innerHTML = BUDGETS.map(b => chip(b, b ? b + "+ ₽" : "Любая")
 $("noprice").addEventListener("click", () => { s.noprice = s.noprice ? 0 : 1; $("noprice").classList.toggle("on", !!s.noprice); });
 
 function isPro() { return s.admin ? s.view === "pro" : s.pro; }
+// заперто ли Pro: у админа по переключателю, у остальных как решил бот (лимиты включены и нет Pro)
+function isLimited() { return s.admin ? s.view === "free" : (s.limited === null ? !s.pro : !!s.limited); }
 function refresh() {
-  $("filters").classList.toggle("locked", !isPro());
+  const lim = isLimited();
+  $("filters").classList.toggle("locked", lim);
+  $("profile").classList.toggle("locked", lim);
+  ["about", "portfolio", "caption"].forEach(k => $(k).disabled = lim);
   $("tierText").textContent = isPro() ? ("⭐ Pro" + (s.until && !s.admin ? " до " + s.until : "")) : "Бесплатный";
 }
 
@@ -177,11 +206,12 @@ const cap = () => $("capPreview").textContent = $("caption").value.trim() || "М
 $("caption").addEventListener("input", cap); cap();
 
 $("save").addEventListener("click", () => {
+  const lim = isLimited();
   const url = $("portfolio").value.trim();
-  if (url && !/^https?:\/\/\S+\.\S+/.test(url)) { say("Ссылка должна начинаться с https://"); return; }
-  const out = { v: 2, view: s.view, cat: s.cat, about: $("about").value.trim(), portfolio: url,
-                caption: $("caption").value.trim(), gender: s.gender };
-  if (isPro()) Object.assign(out, { budget: s.budget, noprice: s.noprice, dirs: s.dirs, ai: s.ai, src_off: s.src_off });
+  if (!lim && url && !/^https?:\/\/\S+\.\S+/.test(url)) { say("Ссылка должна начинаться с https://"); return; }
+  const out = { v: 3, view: s.view, cat: s.cat, gender: s.gender };
+  if (!lim) Object.assign(out, { about: $("about").value.trim(), portfolio: url, caption: $("caption").value.trim(),
+                                 budget: s.budget, noprice: s.noprice, dirs: s.dirs, ai: s.ai, src_off: s.src_off });
   const data = JSON.stringify(out);
   if (tg && tg.sendData) tg.sendData(data); else alert(data);   // sendData закрывает окно и отправляет данные боту
 });
