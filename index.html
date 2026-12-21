@@ -35,6 +35,14 @@
                    background: #fff; transition: left .15s; }
   .switch.on { background: var(--accent); }
   .switch.on::after { left: 21px; }
+  details.dd { margin-top: 6px; border: 1px solid rgba(148,163,184,.25); border-radius: 10px; padding: 0 10px; }
+  details.dd summary { cursor: pointer; padding: 10px 0; list-style: none; display: flex; justify-content: space-between; }
+  details.dd summary::-webkit-details-marker { display: none; }
+  details.dd summary::after { content: "▾"; color: var(--hint); }
+  details.dd[open] summary::after { content: "▴"; }
+  .srow { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 0;
+          border-top: 1px solid rgba(148,163,184,.15); }
+  .cnt { color: var(--hint); font-size: 13px; margin-left: auto; margin-right: 8px; }
   .admin { border: 1px dashed var(--hint); }
   .note { font-size: 13px; color: var(--hint); margin: 6px 4px 0; }
   #save { position: fixed; left: 16px; right: 16px; bottom: 16px; padding: 14px; border: 0; border-radius: 12px;
@@ -88,7 +96,14 @@
     <div class="chips" id="budget"></div>
     <div class="row" style="margin-top:8px"><span>Заказы без цены</span><button class="switch" id="noprice"></button></div>
     <label class="f">Источники</label>
-    <div class="chips" id="sources"></div>
+    <details class="dd" id="ruBox"><summary><span>Русскоязычные биржи</span><span class="cnt" id="ruCnt"></span></summary>
+      <div id="ruList"></div></details>
+    <div id="enWrap">
+      <div class="row" style="margin-top:8px"><span>Англоязычные биржи<br><span class="note" style="margin:0">Вакансии на английском, оплата в валюте</span></span>
+        <button class="switch" id="enAll"></button></div>
+      <details class="dd" id="enBox"><summary><span>Выбрать биржи</span><span class="cnt" id="enCnt"></span></summary>
+        <div id="enList"></div></details>
+    </div>
     <label class="f">Направления</label>
     <div class="chips" id="dirs"></div>
     <label class="f">Вакансии с AI</label>
@@ -118,7 +133,7 @@ s = Object.assign({ admin: false, view: "pro", pro: false, limited: null, until:
                     about: "", portfolio: "", caption: "", gender: "n",
                     budget: 0, noprice: 1, dirs: [], ai: "all",
                     cats: [["video", "🎬 Монтаж видео"]], cat: "video", dirs_all: FALLBACK_DIRS,
-                    sources: [["tg", "Telegram-каналы"]], src_off: [] }, s);
+                    sources: [["tg", "Telegram-каналы"]], src_off: [], sources_en: [], src_on: [] }, s);
 
 // тексты окна «Доступно в Pro» для каждого запертого блока
 const PRO_INFO = {
@@ -168,19 +183,38 @@ $("dirs").addEventListener("click", e => { const b = e.target.closest(".chip"); 
   s.dirs = k === "all" ? [] : (s.dirs.includes(k) ? s.dirs.filter(x => x !== k) : s.dirs.concat(k));
   paintDirs(); });
 
-// источники: включенные подсвечены; выключить все нельзя
-$("sources").innerHTML = s.sources.map(([k, v]) => chip(k, v)).join("");
+// источники: русскоязычные включены по умолчанию (храним выключенные),
+// англоязычные выключены по умолчанию (храним включенные). Хотя бы один источник должен остаться
+const srow = (k, v, box) => `<div class="srow"><span>${v}</span><button class="switch" data-k="${k}" data-box="${box}"></button></div>`;
+$("ruList").innerHTML = s.sources.map(([k, v]) => srow(k, v, "ru")).join("");
+$("enList").innerHTML = s.sources_en.map(([k, v]) => srow(k, v, "en")).join("");
+$("enWrap").hidden = !s.sources_en.length;
+const ruOn = () => s.sources.length - s.src_off.length;
 function paintSources() {
-  $("sources").querySelectorAll(".chip").forEach(b => b.classList.toggle("on", !s.src_off.includes(b.dataset.v)));
+  document.querySelectorAll(".srow .switch").forEach(b => b.classList.toggle("on",
+    b.dataset.box === "ru" ? !s.src_off.includes(b.dataset.k) : s.src_on.includes(b.dataset.k)));
+  $("ruCnt").textContent = ruOn() + " из " + s.sources.length;
+  $("enCnt").textContent = s.src_on.length + " из " + s.sources_en.length;
+  $("enAll").classList.toggle("on", s.src_on.length > 0);
+  $("enBox").hidden = !s.src_on.length;
 }
-$("sources").addEventListener("click", e => { const b = e.target.closest(".chip"); if (!b) return;
-  const k = b.dataset.v;
-  if (s.src_off.includes(k)) { s.src_off = s.src_off.filter(x => x !== k); }
-  else {
-    if (s.sources.length - s.src_off.length <= 1) { say("Хотя бы один источник должен остаться включенным"); return; }
-    s.src_off = s.src_off.concat(k);
+function lastOne() { say("Хотя бы один источник должен остаться включенным"); }
+document.querySelectorAll(".srow .switch").forEach(b => b.addEventListener("click", () => {
+  const k = b.dataset.k;
+  if (b.dataset.box === "ru") {
+    if (s.src_off.includes(k)) s.src_off = s.src_off.filter(x => x !== k);
+    else { if (ruOn() <= 1 && !s.src_on.length) return lastOne(); s.src_off = s.src_off.concat(k); }
+  } else {
+    if (s.src_on.includes(k)) { if (s.src_on.length <= 1 && !ruOn()) return lastOne(); s.src_on = s.src_on.filter(x => x !== k); }
+    else s.src_on = s.src_on.concat(k);
   }
-  paintSources(); });
+  paintSources();
+}));
+$("enAll").addEventListener("click", () => {
+  if (s.src_on.length) { if (!ruOn()) return lastOne(); s.src_on = []; }
+  else { s.src_on = s.sources_en.map(([k]) => k); $("enBox").open = true; }
+  paintSources();
+});
 
 $("budget").innerHTML = BUDGETS.map(b => chip(b, b ? b + "+ ₽" : "Любая")).join("");
 $("noprice").addEventListener("click", () => { s.noprice = s.noprice ? 0 : 1; $("noprice").classList.toggle("on", !!s.noprice); });
@@ -209,9 +243,9 @@ $("save").addEventListener("click", () => {
   const lim = isLimited();
   const url = $("portfolio").value.trim();
   if (!lim && url && !/^https?:\/\/\S+\.\S+/.test(url)) { say("Ссылка должна начинаться с https://"); return; }
-  const out = { v: 3, view: s.view, cat: s.cat, gender: s.gender };
+  const out = { v: 4, view: s.view, cat: s.cat, gender: s.gender };
   if (!lim) Object.assign(out, { about: $("about").value.trim(), portfolio: url, caption: $("caption").value.trim(),
-                                 budget: s.budget, noprice: s.noprice, dirs: s.dirs, ai: s.ai, src_off: s.src_off });
+                                 budget: s.budget, noprice: s.noprice, dirs: s.dirs, ai: s.ai, src_off: s.src_off, src_on: s.src_on });
   const data = JSON.stringify(out);
   if (tg && tg.sendData) tg.sendData(data); else alert(data);   // sendData закрывает окно и отправляет данные боту
 });
