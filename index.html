@@ -42,6 +42,7 @@
   details.dd[open] summary::after { content: "▴"; }
   .srow { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 0;
           border-top: 1px solid rgba(148,163,184,.15); }
+  #enList.off { opacity: .4; pointer-events: none; }
   .cnt { color: var(--hint); font-size: 13px; margin-left: auto; margin-right: 8px; }
   .admin { border: 1px dashed var(--hint); }
   .note { font-size: 13px; color: var(--hint); margin: 6px 4px 0; }
@@ -99,10 +100,9 @@
     <details class="dd" id="ruBox"><summary><span>Русскоязычные биржи</span><span class="cnt" id="ruCnt"></span></summary>
       <div id="ruList"></div></details>
     <div id="enWrap">
-      <div class="row" style="margin-top:8px"><span>Англоязычные биржи<br><span class="note" style="margin:0">Вакансии на английском, оплата в валюте</span></span>
-        <button class="switch" id="enAll"></button></div>
-      <details class="dd" id="enBox"><summary><span>Выбрать биржи</span><span class="cnt" id="enCnt"></span></summary>
-        <div id="enList"></div></details>
+      <div class="row" style="margin-top:8px"><span>Англоязычные биржи</span>
+        <span class="cnt" id="enCnt"></span><button class="switch" id="enAll"></button></div>
+      <div class="dd" id="enList"></div>
     </div>
     <label class="f">Направления</label>
     <div class="chips" id="dirs"></div>
@@ -194,9 +194,9 @@ function paintSources() {
   document.querySelectorAll(".srow .switch").forEach(b => b.classList.toggle("on",
     b.dataset.box === "ru" ? !s.src_off.includes(b.dataset.k) : s.src_on.includes(b.dataset.k)));
   $("ruCnt").textContent = ruOn() + " из " + s.sources.length;
-  $("enCnt").textContent = s.src_on.length + " из " + s.sources_en.length;
+  $("enCnt").textContent = s.src_on.length ? s.src_on.length + " из " + s.sources_en.length : "";
   $("enAll").classList.toggle("on", s.src_on.length > 0);
-  $("enBox").hidden = !s.src_on.length;
+  $("enList").classList.toggle("off", !s.src_on.length);   // выключено: список виден, но серый
 }
 function lastOne() { say("Хотя бы один источник должен остаться включенным"); }
 document.querySelectorAll(".srow .switch").forEach(b => b.addEventListener("click", () => {
@@ -212,7 +212,7 @@ document.querySelectorAll(".srow .switch").forEach(b => b.addEventListener("clic
 }));
 $("enAll").addEventListener("click", () => {
   if (s.src_on.length) { if (!ruOn()) return lastOne(); s.src_on = []; }
-  else { s.src_on = s.sources_en.map(([k]) => k); $("enBox").open = true; }
+  else s.src_on = s.sources_en.map(([k]) => k);
   paintSources();
 });
 
