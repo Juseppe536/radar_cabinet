@@ -80,6 +80,7 @@
   <div class="card">
     <label class="f" for="about">О себе: опыт, программы, специализация</label>
     <textarea id="about" maxlength="600" placeholder="Например: 5 лет монтирую рилсы для экспертов, Premiere Pro и After Effects, умею в цвет"></textarea>
+    <p class="note" style="margin:6px 0 0">Нужно только для откликов, можно очистить в любой момент</p>
     <label class="f" for="portfolio">Ссылка на портфолио</label>
     <input id="portfolio" type="url" placeholder="https://...">
     <label class="f" for="caption">Текст ссылки в отклике (если пусто: «Мои работы»)</label>
@@ -219,7 +220,7 @@ function refresh() {
   $("filters").classList.toggle("locked", lim);
   $("profile").classList.toggle("locked", lim);
   ["about", "portfolio", "caption"].forEach(k => $(k).disabled = lim);
-  $("tierText").textContent = isPro() ? ("⭐ Pro" + (s.until && !s.admin ? " до " + s.until : "")) : "Бесплатный";
+  $("tierText").textContent = isPro() ? ("⭐ Pro" + (s.until && !s.admin ? " до " + s.until : "")) : (lim ? "Бесплатный" : "Тестовый период, все функции открыты");
 }
 
 $("adminBox").hidden = !s.admin;
