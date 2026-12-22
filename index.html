@@ -47,6 +47,7 @@
   .note { font-size: 13px; color: var(--hint); margin: 6px 4px 0; }
   #save { position: fixed; left: 16px; right: 16px; bottom: 16px; padding: 14px; border: 0; border-radius: 12px;
           background: var(--accent); color: var(--accent-text); font: inherit; font-weight: 600; cursor: pointer; }
+  #save.hide { display: none; }
 </style>
 </head>
 <body>
@@ -83,9 +84,7 @@
     <p class="note" style="margin:6px 0 0">Нужно только для откликов, можно очистить в любой момент</p>
     <label class="f" for="portfolio">Ссылка на портфолио</label>
     <input id="portfolio" type="url" placeholder="https://...">
-    <label class="f" for="caption">Текст ссылки в отклике (если пусто: «Мои работы»)</label>
-    <input id="caption" type="text" maxlength="40" placeholder="Мои работы">
-    <p class="note" style="margin:6px 0 0">В конце отклика будет: <u id="capPreview">Мои работы</u></p>
+    <p class="note" style="margin:6px 0 0">В конце отклика будет: Портфолио: твоя ссылка. Для Kwork не добавляется</p>
   </div>
 </div>
 
@@ -129,7 +128,7 @@ const BUDGETS = [0, 500, 1000, 1500, 3000];
 const FALLBACK_DIRS = { video: [["reels", "Рилсы и Shorts"], ["long", "Длинные видео"], ["ads", "Реклама и промо"],
                                 ["motion", "Моушн-дизайн"], ["podcast", "Подкасты"], ["other", "Другое"]] };
 s = Object.assign({ admin: false, view: "pro", pro: false, limited: null, until: "", pro_url: "",
-                    about: "", portfolio: "", caption: "", gender: "n",
+                    about: "", portfolio: "", gender: "n",
                     budget: 0, noprice: 1, dirs: [], ai: "all",
                     cats: [["video", "🎬 Монтаж видео"]], cat: "video", dirs_all: FALLBACK_DIRS,
                     sources: [["tg", "Telegram-каналы"]], src_off: [], sources_en: [], src_on: [] }, s);
@@ -219,25 +218,36 @@ function refresh() {
   const lim = isLimited();
   $("filters").classList.toggle("locked", lim);
   $("profile").classList.toggle("locked", lim);
-  ["about", "portfolio", "caption"].forEach(k => $(k).disabled = lim);
+  ["about", "portfolio"].forEach(k => $(k).disabled = lim);
   $("tierText").textContent = isPro() ? ("⭐ Pro" + (s.until && !s.admin ? " до " + s.until : "")) : (lim ? "Бесплатный" : "Тестовый период, все функции открыты");
 }
 
 $("adminBox").hidden = !s.admin;
-["about", "portfolio", "caption"].forEach(k => $(k).value = s[k] || "");
+["about", "portfolio"].forEach(k => $(k).value = s[k] || "");
 $("noprice").classList.toggle("on", !!s.noprice);
 single("view", "view"); single("gender", "gender"); single("budget", "budget"); single("ai", "ai");
 single("cat", "cat", () => { s.dirs = []; renderDirs(); });
 renderDirs(); paintSources(); refresh();
-const cap = () => $("capPreview").textContent = $("caption").value.trim() || "Мои работы";
-$("caption").addEventListener("input", cap); cap();
+// на телефоне клавиатура закрывает кнопку «Сохранить»: пока фокус в поле, прячем ее и возвращаем чуть позже (не мигает между полями)
+const TEXT_FIELDS = ["about", "portfolio"];
+let showSave;
+TEXT_FIELDS.forEach(k => {
+  $(k).addEventListener("focus", () => { clearTimeout(showSave); $("save").classList.add("hide"); });
+  $(k).addEventListener("blur", () => { showSave = setTimeout(() => $("save").classList.remove("hide"), 150); });
+});
+// тап мимо поля убирает клавиатуру; blur с задержкой, чтобы сам тап (кнопка, переключатель, список) успел сработать
+document.addEventListener("pointerup", e => {
+  const a = document.activeElement;
+  if (!TEXT_FIELDS.includes(a.id) || e.target.closest("input, textarea, label")) return;
+  setTimeout(() => { if (document.activeElement === a) a.blur(); }, 80);
+});
 
 $("save").addEventListener("click", () => {
   const lim = isLimited();
   const url = $("portfolio").value.trim();
   if (!lim && url && !/^https?:\/\/\S+\.\S+/.test(url)) { say("Ссылка должна начинаться с https://"); return; }
   const out = { v: 4, view: s.view, cat: s.cat, gender: s.gender };
-  if (!lim) Object.assign(out, { about: $("about").value.trim(), portfolio: url, caption: $("caption").value.trim(),
+  if (!lim) Object.assign(out, { about: $("about").value.trim(), portfolio: url,
                                  budget: s.budget, noprice: s.noprice, dirs: s.dirs, ai: s.ai, src_off: s.src_off, src_on: s.src_on });
   const data = JSON.stringify(out);
   if (tg && tg.sendData) tg.sendData(data); else alert(data);   // sendData закрывает окно и отправляет данные боту
